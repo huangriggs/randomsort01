@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>隨機排序號神器 V1.0.0</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- SheetJS (Excel處理) -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+    <!-- Canvas Confetti (慶祝特效) -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'nature-light': '#f0fdf4', // 淺綠背景
+                        'nature-primary': '#16a34a', // 主綠色
+                        'nature-dark': '#14532d', // 深綠文字
+                        'sky-soft': '#e0f2fe',
+                        'sky-accent': '#0284c7',
+                    },
+                    animation: {
+                        'bounce-short': 'bounce 0.5s infinite',
+                        'pulse-fast': 'pulse 0.5s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Segoe UI', 'Microsoft JhengHei', sans-serif;
+            background: linear-gradient(135deg, #f0fdf4 0%, #e0f2fe 100%);
+            min-height: 100vh;
+        }
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+        }
+        .list-item-enter {
+            animation: slideIn 0.3s ease-out forwards;
+        }
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        /* 滾動條美化 */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1; 
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1; 
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8; 
+        }
+    </style>
+</head>
+<body class="text-slate-700 p-4 md:p-8 flex flex-col items-center justify-start gap-6">
+
+    <!-- 頂部標題區 -->
+    <header class="w-full max-w-4xl text-center mb-4 animate-[fadeIn_1s_ease-out]">
+        <div class="inline-flex items-center justify-center p-3 bg-white rounded-full shadow-md mb-3 text-nature-primary">
+            <i class="fa-solid fa-shuffle text-2xl mr-2"></i>
+            <span class="font-bold text-sm tracking-widest uppercase">V1.0.0</span>
+        </div>
+        <h1 class="text-3xl md:text-5xl font-extrabold text-slate-800 tracking-tight mb-2">
+            隨機排序號神器
+        </h1>
+        <p class="text-slate-500 text-lg">輸入名單，一鍵生成公平、隨機的排序結果</p>
+    </header>
+
+    <!-- 主控台 -->
+    <main class="w-full max-w-4xl grid grid-cols-1 md:grid-cols-2 gap-6">
+        
+        <!-- 左側：輸入區 -->
+        <section class="glass-panel rounded-2xl p-6 h-fit relative overflow-hidden group hover:shadow-xl transition-all duration-300">
+            <div class="absolute top-0 left-0 w-2 h-full bg-nature-primary"></div>
+            <h2 class="text-xl font-bold mb-4 flex items-center text-slate-700">
+                <i class="fa-solid fa-list-ul mr-2 text-nature-primary"></i> 資料來源
+            </h2>
+
+            <!-- 檔案上傳區 -->
+            <div class="mb-4">
+                <label for="fileInput" class="flex flex-col items-center justify-center w-full h-24 border-2 border-slate-300 border-dashed rounded-lg cursor-pointer bg-slate-50 hover:bg-nature-light hover:border-nature-primary transition-all group-hover:bg-white">
+                    <div class="flex flex-col items-center justify-center pt-5 pb-6">
+                        <i class="fa-solid fa-cloud-arrow-up text-2xl text-slate-400 mb-2 group-hover:text-nature-primary"></i>
+                        <p class="mb-1 text-sm text-slate-500"><span class="font-semibold">點擊上傳</span> 或拖曳 Excel/CSV</p>
+                    </div>
+                    <input id="fileInput" type="file" class="hidden" accept=".csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel" />
+                </label>
+            </div>
+
+            <div class="relative flex py-2 items-center">
+                <div class="flex-grow border-t border-slate-200"></div>
+                <span class="flex-shrink-0 mx-4 text-slate-400 text-xs uppercase">或者手動輸入</span>
+                <div class="flex-grow border-t border-slate-200"></div>
+            </div>
+
+            <!-- 文字輸入區 -->
+            <div class="mt-2">
+                <textarea id="textInput" rows="8" class="block p-4 w-full text-sm text-slate-900 bg-white rounded-lg border border-slate-200 focus:ring-nature-primary focus:border-nature-primary resize-none shadow-inner" placeholder="請輸入名單，每行一個名字&#10;範例：&#10;王小明&#10;陳大文&#10;林怡君"></textarea>
+                <div class="flex justify-between items-center mt-2 text-xs text-slate-400">
+                    <span id="inputCount">0 筆資料</span>
+                    <button id="clearInputBtn" class="hover:text-red-500 transition-colors"><i class="fa-solid fa-trash-can"></i> 清空</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- 右側：結果與控制區 -->
+        <section class="flex flex-col gap-4">
+            <!-- 控制按鈕 -->
+            <div class="glass-panel rounded-2xl p-6 text-center">
+                <button id="sortBtn" class="w-full relative inline-flex items-center justify-center p-4 overflow-hidden text-lg font-bold text-white transition-all duration-300 ease-out rounded-xl shadow-md group bg-gradient-to-br from-nature-primary to-emerald-600 hover:from-emerald-600 hover:to-nature-primary hover:shadow-lg focus:ring-4 focus:ring-emerald-300 disabled:opacity-50 disabled:cursor-not-allowed">
+                    <span class="absolute right-0 w-8 h-32 -mt-12 transition-all duration-1000 transform translate-x-12 bg-white opacity-10 rotate-12 group-hover:-translate-x-96 ease"></span>
+                    <i class="fa-solid fa-dice mr-2 group-hover:rotate-180 transition-transform duration-500"></i>
+                    <span id="btnText">開始隨機排序</span>
+                </button>
+                
+                <div class="flex gap-2 mt-4 justify-center">
+                   <div class="flex items-center">
+                        <input id="soundToggle" type="checkbox" checked class="w-4 h-4 text-nature-primary bg-slate-100 border-slate-300 rounded focus:ring-nature-primary">
+                        <label for="soundToggle" class="ml-2 text-sm font-medium text-slate-600 cursor-pointer select-none">開啟音效</label>
+                   </div>
+                </div>
+            </div>
+
+            <!-- 結果顯示區 -->
+            <div class="glass-panel rounded-2xl p-6 flex-grow flex flex-col min-h-[400px] relative overflow-hidden">
+                <div class="flex justify-between items-center mb-4 border-b border-slate-100 pb-2">
+                    <h2 class="text-xl font-bold text-slate-700">
+                        <i class="fa-solid fa-trophy mr-2 text-yellow-500"></i> 排序結果
+                    </h2>
+                    <div id="downloadActions" class="hidden gap-2">
+                        <button onclick="downloadCSV()" class="text-xs px-3 py-1.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors" title="下載 CSV">
+                            <i class="fa-solid fa-file-csv"></i> CSV
+                        </button>
+                        <button onclick="downloadExcel()" class="text-xs px-3 py-1.5 rounded-md bg-nature-light hover:bg-emerald-100 text-nature-dark transition-colors" title="下載 Excel">
+                            <i class="fa-solid fa-file-excel"></i> Excel
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 列表容器 -->
+                <div id="resultContainer" class="flex-grow overflow-y-auto pr-1 space-y-2">
+                    <!-- 初始狀態 -->
+                    <div class="h-full flex flex-col items-center justify-center text-slate-300">
+                        <i class="fa-solid fa-cubes-stacked text-6xl mb-4 opacity-50"></i>
+                        <p>等待數據輸入...</p>
+                    </div>
+                </div>
+                
+                <!-- 載入中動畫遮罩 -->
+                <div id="loadingOverlay" class="absolute inset-0 bg-white/80 backdrop-blur-sm z-10 hidden flex-col items-center justify-center">
+                    <div class="text-6xl mb-4 animate-bounce">🎲</div>
+                    <div class="text-2xl font-bold text-nature-primary animate-pulse">正在洗牌中...</div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- 版權與說明 -->
+    <footer class="mt-8 text-center text-slate-400 text-sm">
+        <p>&copy; 2024 Vibe Coding Gem. Generated Version 1.0.0</p>
+    </footer>
+
+    <script>
+        // --- 變數與初始化 ---
+        const fileInput = document.getElementById('fileInput');
+        const textInput = document.getElementById('textInput');
+        const sortBtn = document.getElementById('sortBtn');
+        const resultContainer = document.getElementById('resultContainer');
+        const inputCountSpan = document.getElementById('inputCount');
+        const clearInputBtn = document.getElementById('clearInputBtn');
+        const btnText = document.getElementById('btnText');
+        const loadingOverlay = document.getElementById('loadingOverlay');
+        const soundToggle = document.getElementById('soundToggle');
+        const downloadActions = document.getElementById('downloadActions');
+
+        let rawData = [];
+        let sortedData = [];
+        let isSorting = false;
+        
+        // --- 音效系統 (Web Audio API) ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        
+        function playTickSound() {
+            if (!soundToggle.checked || audioCtx.state === 'suspended') {
+                audioCtx.resume();
+                if (!soundToggle.checked) return;
+            }
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            
+            oscillator.type = 'sine';
+            oscillator.frequency.setValueAtTime(800, audioCtx.currentTime);
+            oscillator.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 0.05);
+            
+            gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.05);
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            
+            oscillator.start();
+            oscillator.stop(audioCtx.currentTime + 0.05);
+        }
+
+        function playSuccessSound() {
+            if (!soundToggle.checked) return;
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            
+            oscillator.type = 'triangle';
+            // 簡單的三和弦
+            oscillator.frequency.setValueAtTime(523.25, audioCtx.currentTime); // C5
+            oscillator.frequency.setValueAtTime(659.25, audioCtx.currentTime + 0.1); // E5
+            oscillator.frequency.setValueAtTime(783.99, audioCtx.currentTime + 0.2); // G5
+            
+            gainNode.gain.setValueAtTime(0, audioCtx.currentTime);
+            gainNode.gain.linearRampToValueAtTime(0.1, audioCtx.currentTime + 0.1);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.6);
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            
+            oscillator.start();
+            oscillator.stop(audioCtx.currentTime + 0.6);
+        }
+
+        // --- 資料處理 ---
+        
+        // 監聽文字輸入變化
+        textInput.addEventListener('input', () => {
+            updateDataFromText();
+        });
+
+        function updateDataFromText() {
+            const text = textInput.value;
+            rawData = text.split('\n').map(line => line.trim()).filter(line => line !== '');
+            updateInputStatus();
+        }
+
+        function updateInputStatus() {
+            inputCountSpan.textContent = `${rawData.length} 筆資料`;
+            if (rawData.length > 0) {
+                sortBtn.disabled = false;
+                sortBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+            } else {
+                sortBtn.disabled = true;
+                sortBtn.classList.add('opacity-50', 'cursor-not-allowed');
+            }
+        }
+
+        // 清空輸入
+        clearInputBtn.addEventListener('click', () => {
+            textInput.value = '';
+            fileInput.value = '';
+            rawData = [];
+            sortedData = [];
+            updateInputStatus();
+            resultContainer.innerHTML = `
+                <div class="h-full flex flex-col items-center justify-center text-slate-300">
+                    <i class="fa-solid fa-cubes-stacked text-6xl mb-4 opacity-50"></i>
+                    <p>等待數據輸入...</p>
+                </div>
+            `;
+            downloadActions.classList.add('hidden');
+        });
+
+        // 檔案上傳處理
+        fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            
+            if (file.name.endsWith('.csv')) {
+                reader.onload = (e) => {
+                    const text = e.target.result;
+                    // 簡單 CSV 解析 (假設第一列無標題或全部為資料)
+                    const lines = text.split(/\r\n|\n/).map(row => row.trim()).filter(r => r !== '');
+                    textInput.value = lines.join('\n');
+                    updateDataFromText();
+                };
+                reader.readAsText(file);
+            } else {
+                reader.onload = (e) => {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, {type: 'array'});
+                    const firstSheetName = workbook.SheetNames[0];
+                    const worksheet = workbook.Sheets[firstSheetName];
+                    const json = XLSX.utils.sheet_to_json(worksheet, {header: 1}); // 陣列的陣列
+                    
+                    const flatData = json.flat().filter(cell => cell !== null && cell !== undefined && String(cell).trim() !== '');
+                    textInput.value = flatData.join('\n');
+                    updateDataFromText();
+                };
+                reader.readAsArrayBuffer(file);
+            }
+        });
+
+        // --- 排序邏輯與動畫 ---
+
+        // Fisher-Yates Shuffle
+        function shuffleArray(array) {
+            let currentIndex = array.length, randomIndex;
+            // While there remain elements to shuffle.
+            while (currentIndex != 0) {
+                // Pick a remaining element.
+                randomIndex = Math.floor(Math.random() * currentIndex);
+                currentIndex--;
+                // And swap it with the current element.
+                [array[currentIndex], array[randomIndex]] = [array[randomIndex], array[currentIndex]];
+            }
+            return array;
+        }
+
+        sortBtn.addEventListener('click', async () => {
+            if (isSorting || rawData.length === 0) return;
+            
+            // 啟動狀態
+            isSorting = true;
+            sortBtn.disabled = true;
+            downloadActions.classList.add('hidden');
+            loadingOverlay.classList.remove('hidden');
+            loadingOverlay.classList.add('flex');
+            
+            // 模擬洗牌動畫與音效 (迴圈多次以製造緊張感)
+            let shuffleCount = 0;
+            const maxShuffles = 15; // 視覺上跳動次數
+            const intervalTime = 100; // 毫秒
+
+            const animationInterval = setInterval(() => {
+                playTickSound();
+                
+                // 在畫面上隨機顯示一些名字作為視覺效果
+                const tempShuffled = [...rawData].sort(() => 0.5 - Math.random()).slice(0, 5);
+                // 這裡其實不需要真的渲染DOM，loadingOverlay已經擋住了，但為了聲音同步，保留間隔
+                
+                shuffleCount++;
+                if (shuffleCount >= maxShuffles) {
+                    clearInterval(animationInterval);
+                    finishSorting();
+                }
+            }, intervalTime);
+        });
+
+        function finishSorting() {
+            // 真正的排序
+            sortedData = shuffleArray([...rawData]);
+            
+            // 渲染結果
+            renderResults(sortedData);
+            
+            // 結束狀態
+            loadingOverlay.classList.add('hidden');
+            loadingOverlay.classList.remove('flex');
+            isSorting = false;
+            sortBtn.disabled = false;
+            downloadActions.classList.remove('hidden');
+            
+            // 成功音效與特效
+            playSuccessSound();
+            confetti({
+                particleCount: 150,
+                spread: 70,
+                origin: { y: 0.6 },
+                colors: ['#16a34a', '#0284c7', '#fbbf24']
+            });
+        }
+
+        function renderResults(data) {
+            resultContainer.innerHTML = '';
+            data.forEach((item, index) => {
+                const div = document.createElement('div');
+                div.className = `list-item-enter flex items-center p-3 bg-white border border-slate-100 rounded-lg shadow-sm hover:shadow-md transition-shadow`;
+                // 延遲動畫
+                div.style.animationDelay = `${index * 0.05}s`;
+                
+                div.innerHTML = `
+                    <div class="flex-shrink-0 w-8 h-8 flex items-center justify-center rounded-full bg-nature-light text-nature-primary font-bold mr-3 border border-nature-primary/20">
+                        ${index + 1}
+                    </div>
+                    <div class="font-medium text-slate-700 truncate select-all">${item}</div>
+                `;
+                resultContainer.appendChild(div);
+            });
+        }
+
+        // --- 匯出功能 ---
+        function downloadCSV() {
+            if (sortedData.length === 0) return;
+            
+            // 加入 BOM 防止中文亂碼
+            const bom = "\uFEFF";
+            let csvContent = bom + "排序,內容\n";
+            sortedData.forEach((row, index) => {
+                csvContent += `${index + 1},"${row}"\n`;
+            });
+
+            const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+            const link = document.createElement("a");
+            const url = URL.createObjectURL(blob);
+            link.setAttribute("href", url);
+            link.setAttribute("download", "隨機排序結果.csv");
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        function downloadExcel() {
+            if (sortedData.length === 0) return;
+            
+            // 準備資料
+            const aoa = [["排序", "內容"]];
+            sortedData.forEach((item, index) => {
+                aoa.push([index + 1, item]);
+            });
+
+            const ws = XLSX.utils.aoa_to_sheet(aoa);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "排序結果");
+            XLSX.writeFile(wb, "隨機排序結果.xlsx");
+        }
+    </script>
+</body>
+</html>
